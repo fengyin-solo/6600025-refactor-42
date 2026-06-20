@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch, ref } from 'vue';
+import { computed, ref } from 'vue';
 import VChart from 'vue-echarts';
 import { use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
@@ -10,6 +10,7 @@ import {
   LegendComponent
 } from 'echarts/components';
 import { useCanBusStore } from '../store/canbus';
+import { signalMetaService } from '../utils/signal-meta';
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent]);
 
@@ -18,15 +19,16 @@ const chartRef = ref<InstanceType<typeof VChart> | null>(null);
 
 const chartOption = computed(() => {
   const signalEntries = Array.from(store.signals.entries());
+  const names = signalEntries.map(([name]) => name);
+  const colors = signalMetaService.getChartColors(names);
 
-  const colors = ['#06b6d4', '#22c55e', '#ef4444', '#eab308', '#a855f7'];
   const series = signalEntries.map(([name, sig], idx) => ({
     name,
     type: 'line' as const,
     smooth: true,
     symbol: 'none',
     lineStyle: { width: 2 },
-    itemStyle: { color: colors[idx % colors.length] },
+    itemStyle: { color: colors[idx] },
     data: sig.data.map(d => [d.time, d.value])
   }));
 

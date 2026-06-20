@@ -2,6 +2,8 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import type { CanFrame, DbcMessage, BusStats } from '../types';
 import { parseDbc, decodeCanFrame, DEFAULT_DBC_CONTENT } from '../utils/dbc-parser';
+import { busStatsService, createEmptyStats } from '../utils/stats';
+import { signalMetaService } from '../utils/signal-meta';
 
 let frameIdCounter = 0;
 
@@ -14,14 +16,7 @@ export const useCanBusStore = defineStore('canbus', () => {
   const isCapturing = ref(false);
   const pollInterval = ref<number | null>(null);
 
-  const busStats = ref<BusStats>({
-    totalFrames: 0,
-    rxCount: 0,
-    txCount: 0,
-    errorCount: 0,
-    busLoad: 0,
-    lastUpdate: Date.now()
-  });
+  const busStats = ref<BusStats>(createEmptyStats());
 
   const filteredFrames = computed(() => {
     let result = frames.value;
@@ -48,9 +43,7 @@ export const useCanBusStore = defineStore('canbus', () => {
     return result;
   });
 
-  const busLoadPercent = computed(() => {
-    return busStats.value.busLoad.toFixed(1);
-  });
+  const busLoadPercent = computed(() => busStatsService.busLoadPercent(busStats.value));
 
   function addFrame(frame: CanFrame) {
     frames.value.push(frame);
@@ -58,12 +51,8 @@ export const useCanBusStore = defineStore('canbus', () => {
       frames.value = frames.value.slice(-500);
     }
 
-    busStats.value.totalFrames++;
-    if (frame.direction === 'RX') busStats.value.rxCount++;
-    else busStats.value.txCount++;
-    busStats.value.lastUpdate = Date.now();
+    busStats.value = busStatsService.addFrame(busStats.value, frame);
 
-    // Update signal history
     const msgDef = dbcMessages.value.get(frame.arbitrationId);
     if (msgDef) {
       const decoded = decodeCanFrame(frame, msgDef);
@@ -79,22 +68,12 @@ export const useCanBusStore = defineStore('canbus', () => {
         }
       }
     }
-
-    // Simulate bus load (random 15-45%)
-    busStats.value.busLoad = 15 + Math.random() * 30;
   }
 
   function clearFrames() {
     frames.value = [];
     signals.value = new Map();
-    busStats.value = {
-      totalFrames: 0,
-      rxCount: 0,
-      txCount: 0,
-      errorCount: 0,
-      busLoad: 0,
-      lastUpdate: Date.now()
-    };
+    busStats.value = busStatsService.reset();
     frameIdCounter = 0;
   }
 
@@ -104,6 +83,7 @@ export const useCanBusStore = defineStore('canbus', () => {
 
   function parseAndLoadDbc(text: string) {
     dbcMessages.value = parseDbc(text);
+    signalMetaService.setDbcMessages(dbcMessages.value);
   }
 
   function generateMockFrame(): CanFrame {
@@ -114,14 +94,12 @@ export const useCanBusStore = defineStore('canbus', () => {
 
     const msgDef = dbcMessages.value.get(arbId);
 
-    // Generate realistic OBD-II values
     const rpm = Math.floor(800 + Math.random() * 5200);
     const speed = Math.floor(Math.random() * 120);
     const temp = Math.floor(70 + Math.random() * 35);
     const throttle = Math.floor(Math.random() * 100);
     const load = Math.floor(Math.random() * 100);
 
-    // Encode values into bytes (simplified encoding for display)
     const rpmRaw = Math.round(rpm / 0.25);
     const rpmLow = rpmRaw & 0xFF;
     const rpmHigh = (rpmRaw >> 8) & 0xFF;
@@ -160,7 +138,6 @@ export const useCanBusStore = defineStore('canbus', () => {
     if (isCapturing.value) return;
     isCapturing.value = true;
 
-    // Load mock DBC if not loaded
     if (dbcMessages.value.size === 0) {
       loadMockDbc();
     }

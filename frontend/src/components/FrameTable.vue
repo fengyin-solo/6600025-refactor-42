@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import { useCanBusStore } from '../store/canbus';
+import { signalMetaService } from '../utils/signal-meta';
 
 const store = useCanBusStore();
 const selectedFrameId = ref<string | null>(null);
@@ -22,46 +23,10 @@ function formatTimestamp(ts: number): string {
 function formatHexId(id: number): string {
   return '0x' + id.toString(16).toUpperCase().padStart(3, '0');
 }
-
-function getSignalPercent(name: string, value: number): number {
-  const ranges: Record<string, { min: number; max: number }> = {
-    EngineRPM: { min: 0, max: 16383 },
-    VehicleSpeed: { min: 0, max: 255 },
-    CoolantTemp: { min: -40, max: 215 },
-    ThrottlePosition: { min: 0, max: 100 },
-    EngineLoad: { min: 0, max: 100 }
-  };
-  const range = ranges[name];
-  if (!range) return 50;
-  return Math.max(0, Math.min(100, ((value - range.min) / (range.max - range.min)) * 100));
-}
-
-function getSignalColor(name: string): string {
-  const colors: Record<string, string> = {
-    EngineRPM: 'bg-blue-500',
-    VehicleSpeed: 'bg-green-500',
-    CoolantTemp: 'bg-red-500',
-    ThrottlePosition: 'bg-yellow-500',
-    EngineLoad: 'bg-purple-500'
-  };
-  return colors[name] || 'bg-cyan-500';
-}
-
-function getSignalUnit(name: string): string {
-  const units: Record<string, string> = {
-    EngineRPM: 'rpm',
-    VehicleSpeed: 'km/h',
-    CoolantTemp: '°C',
-    ThrottlePosition: '%',
-    EngineLoad: '%'
-  };
-  return units[name] || '';
-}
 </script>
 
 <template>
   <div class="flex flex-col h-full">
-    <!-- Bus Stats Header -->
     <div class="flex items-center gap-4 px-4 py-2 bg-gray-800 border-b border-gray-700 text-sm">
       <div class="flex items-center gap-1">
         <span class="text-gray-400">总帧数:</span>
@@ -81,7 +46,6 @@ function getSignalUnit(name: string): string {
       </div>
     </div>
 
-    <!-- Search Input -->
     <div class="px-4 py-2 bg-gray-800 border-b border-gray-700">
       <input
         v-model="store.filterText"
@@ -91,7 +55,6 @@ function getSignalUnit(name: string): string {
       />
     </div>
 
-    <!-- Frame Table -->
     <div class="flex-1 overflow-auto">
       <table class="w-full text-sm font-mono">
         <thead class="sticky top-0 bg-gray-800 z-10">
@@ -144,7 +107,6 @@ function getSignalUnit(name: string): string {
       </table>
     </div>
 
-    <!-- Detail Panel -->
     <div
       v-if="selectedFrame"
       class="border-t border-gray-700 bg-gray-850 p-4"
@@ -163,14 +125,14 @@ function getSignalUnit(name: string): string {
           <div class="flex justify-between items-center mb-1.5">
             <span class="text-sm text-gray-400">{{ name }}</span>
             <span class="text-sm font-bold text-gray-100">
-              {{ typeof value === 'number' ? value.toFixed(1) : value }} {{ getSignalUnit(String(name)) }}
+              {{ signalMetaService.formatValue(String(name), value as number) }}
             </span>
           </div>
           <div class="w-full bg-gray-700 rounded-full h-2">
             <div
               class="h-2 rounded-full transition-all duration-300"
-              :class="getSignalColor(String(name))"
-              :style="{ width: getSignalPercent(String(name), value as number) + '%' }"
+              :class="signalMetaService.getColor(String(name))"
+              :style="{ width: signalMetaService.getPercent(String(name), value as number) + '%' }"
             ></div>
           </div>
         </div>
